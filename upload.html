@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Uploader une vidéo - EKIOSQUE</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+  <style>
+    .upload-container {
+      max-width: 800px;
+      margin: 30px auto;
+      padding: 20px;
+      background: white;
+      border-radius: 10px;
+      box-shadow: 0 0 20px rgba(0,0,0,0.1);
+    }
+    .preview-container {
+      position: relative;
+      margin-bottom: 20px;
+    }
+    #video-preview {
+      width: 100%;
+      border-radius: 8px;
+      display: none;
+    }
+    .progress {
+      height: 25px;
+      margin-top: 10px;
+    }
+  </style>
+</head>
+<body>
+  <nav class="navbar navbar-expand-lg bg-white shadow-sm">
+    <!-- Navigation placeholder -->
+  </nav>
+
+  <div class="container my-5">
+    <div class="upload-container">
+      <h2 class="mb-4 text-center"><i class="fas fa-upload me-2"></i>Uploader une vidéo</h2>
+      
+      <form id="upload-form">
+        <div class="mb-3">
+          <label for="video-author" class="form-label">ID Auteur</label>
+          <input type="text" class="form-control" id="video-author" required placeholder="Entrez votre identifiant unique">
+        </div>
+        
+        <div class="mb-3">
+          <label for="video-title" class="form-label">Titre de la vidéo</label>
+          <input type="text" class="form-control" id="video-title" required>
+        </div>
+        
+        <div class="mb-3">
+          <label for="video-description" class="form-label">Description</label>
+          <textarea class="form-control" id="video-description" rows="3" required></textarea>
+        </div>
+        
+        <div class="row mb-3">
+          <div class="col-md-6">
+            <label for="video-category" class="form-label">Catégorie</label>
+            <input type="text" class="form-control" id="video-category" required placeholder="Ex: TUTORIAL, EVENT, OTHER">
+          </div>
+          <div class="col-md-6">
+            <label for="video-access" class="form-label">Accès</label>
+            <input type="text" class="form-control" id="video-access" required placeholder="Ex: PUBLIC, PRIVATE, RESTRICTED">
+          </div>
+        </div>
+        
+        <div class="mb-3">
+          <label for="video-file" class="form-label">Fichier vidéo</label>
+          <input class="form-control" type="file" id="video-file" accept="video/*" required>
+          
+          <div class="preview-container mt-2">
+            <video id="video-preview" controls></video>
+          </div>
+        </div>
+        
+        <div class="progress mb-3" id="progress-bar" style="display: none;">
+          <div class="progress-bar progress-bar-striped progress-bar-animated" role="progressbar" style="width: 0%"></div>
+        </div>
+        
+        <div class="d-grid gap-2 d-md-flex justify-content-md-end">
+          <button type="button" class="btn btn-secondary me-md-2" onclick="window.location.href='video.html'">Annuler</button>
+          <button type="submit" class="btn btn-primary" id="upload-btn">
+            <i class="fas fa-upload me-1"></i> Uploader
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+  // 🖼️ Prévisualisation de la vidéo
+  document.getElementById('video-file').addEventListener('change', function(e) {
+    const file = e.target.files[0];
+    if (file) {
+      const videoPreview = document.getElementById('video-preview');
+      videoPreview.src = URL.createObjectURL(file);
+      videoPreview.style.display = 'block';
+    }
+  });
+
+  // 🛠️ Charger l'idAuteur depuis localStorage (si disponible)
+  const authorInput = document.getElementById('video-author');
+  const savedIdAuteur = localStorage.getItem('idAuteur');
+  if (savedIdAuteur) {
+    authorInput.value = savedIdAuteur;
+  }
+
+  // 📤 Fonction d'envoi multipart/form-data
+  async function uploadVideo(endpoint, data, progressBar) {
+    const formData = new FormData();
+    if (data.file) formData.append('file', data.file);
+    if (data.titre) formData.append('titre', data.titre);
+    if (data.description) formData.append('description', data.description);
+    if (data.idAuteur) formData.append('idAuteur', data.idAuteur);
+    if (data.categorie) formData.append('categorie', data.categorie);
+    if (data.acces) formData.append('acces', data.acces);
+    if (data.idVideo) formData.append('idVideo', data.idVideo);
+
+    console.log('Envoi de la requête à:', endpoint);
+    console.log('Données envoyées:', [...formData.entries()]);
+
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.timeout = 60000;
+
+      if (progressBar) {
+        xhr.upload.onprogress = function(e) {
+          if (e.lengthComputable) {
+            const percent = Math.round((e.loaded / e.total) * 100);
+            const progress = progressBar.querySelector('.progress-bar');
+            progress.style.width = `${percent}%`;
+            progress.textContent = `${percent}%`;
+            console.log(`Progression: ${percent}%`);
+          }
+        };
+      }
+
+      xhr.onload = function() {
+        console.log(`Requête terminée avec statut: ${xhr.status}`);
+        console.log(`Réponse brute: ${xhr.responseText}`);
+
+        if (progressBar) progressBar.style.display = 'none';
+
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            let response;
+            try {
+              response = JSON.parse(xhr.responseText || '{}');
+            } catch {
+              response = xhr.responseText;
+            }
+
+            console.log('Réponse reçue:', response);
+
+            if (typeof response === 'string') {
+              resolve({ idVideo: response.trim() });
+            } else if (response.idVideo) {
+              resolve(response);
+            } else {
+              const trimmed = xhr.responseText.trim().replace(/^"|"$/g, '');
+              if (trimmed.length >= 10) {
+                resolve({ idVideo: trimmed });
+              } else {
+                reject(new Error("Impossible de récupérer l'ID vidéo"));
+              }
+            }
+          } catch (e) {
+            console.error('Erreur parsing JSON:', e);
+            reject(new Error(`Erreur de parsing JSON: ${e.message}`));
+          }
+        } else {
+          reject(new Error(`Échec de l'upload: ${xhr.status} - ${xhr.statusText || 'Réponse vide'}`));
+        }
+      };
+
+      xhr.onerror = function() {
+        console.error('Erreur réseau détectée');
+        if (progressBar) progressBar.style.display = 'none';
+        reject(new Error('Erreur réseau lors de l\'upload'));
+      };
+
+      xhr.ontimeout = function() {
+        console.error('Timeout de la requête');
+        if (progressBar) progressBar.style.display = 'none';
+        reject(new Error('Délai d\'attente dépassé (60 secondes)'));
+      };
+
+      xhr.open('POST', endpoint, true);
+      xhr.send(formData);
+    });
+  }
+
+  // 📝 Fonction pour envoyer les métadonnées
+  async function updateMetaData(endpoint, metaData) {
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(metaData)
+    });
+
+    if (!response.ok) {
+      throw new Error(`Échec de mise à jour des métadonnées: ${response.status}`);
+    }
+
+    const result = await response.json();
+    console.log('Mise à jour métadonnées réussie:', result);
+    return result;
+  }
+
+  // 🛠️ Utilitaire: pause (attente entre essais)
+  function sleep(ms) {
+    return new Promise(resolve => setTimeout(resolve, ms));
+  }
+
+  // 🛠️ Vérifie la disponibilité de la vidéo dans MinIO (HEAD)
+  async function waitForVideoAvailable(idVideo, maxRetries = 10, delayMs = 1000) {
+    const url = `http://31.207.34.81:8082/api/video/${idVideo}`;
+    for (let i = 0; i < maxRetries; i++) {
+      try {
+        const res = await fetch(url, { method: 'HEAD' });
+        if (res.ok) {
+          console.log(`Vidéo disponible sur MinIO (tentative ${i + 1})`);
+          return true;
+        }
+      } catch (err) {
+        console.warn(`Tentative ${i + 1}: vidéo non disponible encore`);
+      }
+      await sleep(delayMs);
+    }
+    return false;
+  }
+
+  // 📥 Gestion du formulaire
+  document.getElementById('upload-form').addEventListener('submit', async function(e) {
+    e.preventDefault();
+
+    const idAuteur = document.getElementById('video-author').value.trim();
+    const title = document.getElementById('video-title').value;
+    const description = document.getElementById('video-description').value;
+    const category = document.getElementById('video-category').value.toUpperCase();
+    const access = document.getElementById('video-access').value.toUpperCase();
+    const videoFile = document.getElementById('video-file').files[0];
+
+    if (!videoFile) {
+      alert('Veuillez sélectionner un fichier vidéo');
+      return;
+    }
+
+    if (!idAuteur) {
+      alert('Veuillez entrer un ID Auteur');
+      return;
+    }
+
+    // Sauvegarder l'idAuteur dans localStorage pour réutilisation
+    localStorage.setItem('idAuteur', idAuteur);
+
+    const uploadBtn = document.getElementById('upload-btn');
+    const progressBar = document.getElementById('progress-bar');
+    const progressBarInner = progressBar.querySelector('.progress-bar');
+
+    uploadBtn.disabled = true;
+    uploadBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Upload en cours...';
+    progressBar.style.display = 'block';
+    progressBarInner.style.width = '0%';
+    progressBarInner.textContent = '0%';
+
+    try {
+      // ➤ Étape 1 : Créer la vidéo
+      const createData = {
+        file: videoFile,
+        titre: title,
+        description: description,
+        idAuteur: idAuteur,
+        categorie: category,
+        acces: access
+      };
+
+      console.log('Étape 1: Création de la vidéo avec fichier');
+      const createResponse = await uploadVideo('http://31.207.34.81:8082/api/video', createData, progressBar);
+
+      if (!createResponse || !createResponse.idVideo) {
+        throw new Error("L'API n'a pas renvoyé d'ID vidéo");
+      }
+
+      const idVideo = createResponse.idVideo;
+      console.log('ID vidéo reçu:', idVideo);
+
+      progressBarInner.style.width = '70%';
+      progressBarInner.textContent = '70% - Traitement en cours...';
+
+      // ➤ Étape 2 : Upload du fichier réel
+      console.log('Étape 2: Upload du fichier vidéo');
+      await uploadVideo(`http://31.207.34.81:8082/api/video/update/video/${idVideo}`, {
+        file: videoFile,
+        idVideo: idVideo
+      }, progressBar);
+
+      progressBarInner.style.width = '85%';
+      progressBarInner.textContent = '85% - Mise à jour des métadonnées...';
+
+      // ➤ Étape 3 : Mettre à jour les métadonnées
+      const metaData = {
+        idVideo: idVideo,
+        titre: title,
+        description: description,
+        idAuteur: idAuteur,
+        categorie: category,
+        acces: access,
+        localDate: new Date().toISOString().split('T')[0]
+      };
+
+      console.log('Étape 3: Mise à jour des métadonnées');
+      await updateMetaData(`http://31.207.34.81:8082/api/video/update/metaData/${idVideo}`, metaData);
+
+      progressBarInner.style.width = '100%';
+      progressBarInner.textContent = '100% - Terminé!';
+
+      alert('Vidéo envoyée avec succès. Vérification de disponibilité...');
+      const isAvailable = await waitForVideoAvailable(idVideo);
+      if (isAvailable) {
+        window.location.href = `video.html?id=${idVideo}`;
+      } else {
+        alert("La vidéo a été uploadée mais n'est pas encore disponible. Veuillez réessayer plus tard.");
+      }
+    } catch (error) {
+      console.error('Erreur lors de l\'upload:', error);
+      progressBarInner.style.width = '100%';
+      progressBarInner.style.backgroundColor = '#dc3545';
+      progressBarInner.textContent = 'Erreur';
+      alert(`Erreur lors de l'upload: ${error.message}`);
+    } finally {
+      uploadBtn.disabled = false;
+      uploadBtn.innerHTML = '<i class="fas fa-upload me-1"></i> Uploader';
+      setTimeout(() => {
+        progressBar.style.display = 'none';
+        progressBarInner.style.backgroundColor = '';
+      }, 3000);
+    }
+  });
+  </script>
+</body>
+</html>

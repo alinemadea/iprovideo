@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Modifier vidéo - EKIOSQUE</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+  <style>
+    .edit-container {
+      max-width: 800px;
+      margin: 30px auto;
+      padding: 20px;
+      background: white;
+      border-radius: 10px;
+      box-shadow: 0 0 20px rgba(0,0,0,0.1);
+    }
+    .thumbnail-preview {
+      max-width: 100%;
+      border-radius: 8px;
+      margin-top: 10px;
+    }
+  </style>
+</head>
+<body>
+  <!-- Navbar (identique à index.html) -->
+  <nav class="navbar navbar-expand-lg bg-white shadow-sm">
+    <!-- ... -->
+  </nav>
+
+  <div class="container my-5">
+    <div class="edit-container">
+      <h2 class="mb-4 text-center"><i class="fas fa-edit me-2"></i>Modifier la vidéo</h2>
+      
+      <form id="edit-form">
+        <div class="mb-3">
+          <label for="video-title" class="form-label">Titre de la vidéo</label>
+          <input type="text" class="form-control" id="video-title" required>
+        </div>
+        
+        <div class="mb-3">
+          <label for="video-description" class="form-label">Description</label>
+          <textarea class="form-control" id="video-description" rows="3"></textarea>
+        </div>
+        
+        <div class="row mb-3">
+          <div class="col-md-6">
+            <label for="video-category" class="form-label">Catégorie</label>
+            <select class="form-select" id="video-category" required>
+              <option value="PLACE">PLACE</option>
+              <option value="EVENT">EVENT</option>
+              <option value="TUTORIAL">TUTORIAL</option>
+              <option value="OTHER">OTHER</option>
+            </select>
+          </div>
+          <div class="col-md-6">
+            <label for="video-access" class="form-label">Accès</label>
+            <select class="form-select" id="video-access" required>
+              <option value="PUBLIC">PUBLIC</option>
+              <option value="PRIVATE">PRIVATE</option>
+              <option value="RESTRICTED">RESTRICTED</option>
+            </select>
+          </div>
+        </div>
+        
+        <div class="mb-4">
+          <label class="form-label">Miniature actuelle</label>
+          <div>
+            <img id="current-thumbnail" class="thumbnail-preview">
+          </div>
+          <label for="thumbnail-file" class="form-label mt-2">Changer la miniature</label>
+          <input class="form-control" type="file" id="thumbnail-file" accept="image/*">
+        </div>
+        
+        <div class="d-grid gap-2 d-md-flex justify-content-md-end">
+          <button type="button" class="btn btn-danger me-md-2" id="delete-btn">
+            <i class="fas fa-trash me-1"></i> Supprimer
+          </button>
+          <button type="button" class="btn btn-secondary me-md-2" onclick="goBack()">
+            Annuler
+          </button>
+          <button type="submit" class="btn btn-primary" id="save-btn">
+            <i class="fas fa-save me-1"></i> Enregistrer
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    let videoId;
+    
+    document.addEventListener('DOMContentLoaded', async function() {
+      // Récupérer l'ID de la vidéo depuis l'URL
+      const urlParams = new URLSearchParams(window.location.search);
+      videoId = urlParams.get('id');
+      
+      if (!videoId) {
+        alert('ID vidéo manquant');
+        window.location.href = 'index.html';
+        return;
+      }
+      
+      // Charger les données de la vidéo
+      await loadVideoData(videoId);
+      
+      // Prévisualisation de la nouvelle miniature
+      document.getElementById('thumbnail-file').addEventListener('change', function(e) {
+        const file = e.target.files[0];
+        if (file) {
+          const thumbnailPreview = document.getElementById('current-thumbnail');
+          thumbnailPreview.src = URL.createObjectURL(file);
+        }
+      });
+      
+      // Soumission du formulaire
+      document.getElementById('edit-form').addEventListener('submit', async function(e) {
+        e.preventDefault();
+        await updateVideo();
+      });
+      
+      // Bouton Supprimer
+      document.getElementById('delete-btn').addEventListener('click', async function() {
+        if (confirm('Voulez-vous vraiment supprimer cette vidéo ? Cette action est irréversible.')) {
+          await deleteVideo();
+        }
+      });
+    });
+    
+    async function loadVideoData(id) {
+      try {
+        const response = await fetch(`http://31.207.34.81:8082/api/video/metaData/${id}`);
+        if (!response.ok) throw new Error('Vidéo non trouvée');
+        
+        const video = await response.json();
+        
+        // Remplir le formulaire
+        document.getElementById('video-title').value = video.titre;
+        document.getElementById('video-description').value = video.description || '';
+        document.getElementById('video-category').value = video.categorie;
+        document.getElementById('video-access').value = video.acces;
+        
+        // Afficher la miniature actuelle
+        document.getElementById('current-thumbnail').src = `http://31.207.34.81:8082/api/video/image/${id}`;
+      } catch (error) {
+        console.error('Erreur:', error);
+        alert('Erreur lors du chargement des données de la vidéo');
+        window.location.href = 'index.html';
+      }
+    }
+    
+    async function updateVideo() {
+      const saveBtn = document.getElementById('save-btn');
+      saveBtn.disabled = true;
+      saveBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Enregistrement...';
+      
+      try {
+        const formData = {
+          idMetaData: videoId,
+          idVideo: videoId,
+          idImageVideo: videoId,
+          titre: document.getElementById('video-title').value,
+          categorie: document.getElementById('video-category').value,
+          description: document.getElementById('video-description').value,
+          acces: document.getElementById('video-access').value,
+          localDate: new Date().toISOString().split('T')[0]
+        };
+        
+        // Mettre à jour les métadonnées
+        const response = await fetch(`http://31.207.34.81:8082/api/video/update/metaData/${videoId}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(formData)
+        });
+        
+        if (!response.ok) throw new Error('Erreur lors de la mise à jour');
+        
+        // Mettre à jour la miniature si fournie
+        const thumbnailFile = document.getElementById('thumbnail-file').files[0];
+        if (thumbnailFile) {
+          const thumbnailFormData = new FormData();
+          thumbnailFormData.append('file', thumbnailFile);
+          
+          await fetch(`http://31.207.34.81:8082/api/video/update/image/${videoId}`, {
+            method: 'POST',
+            body: thumbnailFormData
+          });
+        }
+        
+        alert('Modifications enregistrées avec succès!');
+        window.location.href = `video.html?id=${videoId}`;
+      } catch (error) {
+        console.error('Erreur:', error);
+        alert(`Erreur lors de la mise à jour: ${error.message}`);
+      } finally {
+        saveBtn.disabled = false;
+        saveBtn.innerHTML = '<i class="fas fa-save me-1"></i> Enregistrer';
+      }
+    }
+    
+    async function deleteVideo() {
+      try {
+        const response = await fetch(`http://31.207.34.81:8082/api/video/delete/metaData/${videoId}`, {
+          method: 'DELETE'
+        });
+        
+        if (response.ok) {
+          alert('Vidéo supprimée avec succès!');
+          window.location.href = 'index.html';
+        } else {
+          throw new Error('Erreur lors de la suppression');
+        }
+      } catch (error) {
+        console.error('Erreur:', error);
+        alert(`Erreur lors de la suppression: ${error.message}`);
+      }
+    }
+    
+    function goBack() {
+      window.location.href = `video.html?id=${videoId}`;
+    }
+  </script>
+</body>
+</html>

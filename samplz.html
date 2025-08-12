@@ -1,0 +1,785 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>live streaming</title>
+  <!-- Bootstrap CSS -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css" />
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+  <style>
+    .custom-img {
+      width: 50px;
+      height: 50px;
+      border-radius: 50%;
+      object-fit: cover;
+    }
+    .custom-height {
+      height: 550px;
+    }
+    .comment-box {
+      display: flex;
+      margin-bottom: 1rem;
+    }
+    .comment-body {
+      background-color: #f1f1f1;
+      padding: 10px 15px;
+      border-radius: 10px;
+      margin-left: 10px;
+      flex: 1;
+    }
+    .comment-name {
+      font-weight: bold;
+      margin-bottom: 5px;
+    }
+    .loading-spinner {
+      display: none;
+      width: 3rem;
+      height: 3rem;
+    }
+    
+    /* Styles pour les contrôles vidéo personnalisés */
+    .video-container {
+      position: relative;
+      width: 100%;
+      max-width: 800px;
+      margin: 0 auto;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+}
+    
+    
+    .video-controls {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: linear-gradient(transparent, rgba(0,0,0,0.7));
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      opacity: 0;
+      transition: opacity 0.3s;
+    }
+    .video-container:hover .video-controls {
+      opacity: 1;
+    }
+    .progress-container {
+      width: 100%;
+      height: 5px;
+      background: rgba(255,255,255,0.2);
+      margin-bottom: 8px;
+      cursor: pointer;
+    }
+    .progress-bar {
+      height: 100%;
+      background: #ff0000;
+      width: 0%;
+    }
+    .controls-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .left-controls, .right-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .control-btn {
+      background: none;
+      border: none;
+      color: white;
+      font-size: 1.2rem;
+      cursor: pointer;
+    }
+    .time-display {
+      color: white;
+      font-size: 0.9rem;
+    }
+    .volume-control {
+      width: 80px;
+      display: flex;
+      align-items: center;
+    }
+    .volume-slider {
+      width: 100%;
+    }
+    
+    /* Styles pour le live */
+    .live-badge {
+      background: #dc3545;
+      color: white;
+      padding: 4px 12px;
+      border-radius: 20px;
+      font-size: 0.9rem;
+      font-weight: bold;
+      animation: pulse 1.5s infinite;
+    }
+    @keyframes pulse {
+      0% { opacity: 1; }
+      50% { opacity: 0.7; }
+      100% { opacity: 1; }
+    }
+    .stream-key-box {
+      background: #f1f3f5;
+      border-radius: 8px;
+      padding: 15px;
+      margin: 20px 0;
+      border-left: 4px solid #0d6efd;
+      display: none;
+    }
+    .stream-controls {
+      display: none;
+      margin-top: 15px;
+    }
+  </style>
+</head>
+
+<body class="bg-light">
+  <div class="container">
+    <div class="row">
+      <div class="col-12 col-md-8">
+        <div class="card shadow-sm">
+          <div class="video-container">
+            <!-- Lecteur vidéo pour les vidéos uploadées -->
+            <video id="videoPlayer" class="w-100" style="display: none;">
+              Votre navigateur ne supporte pas la lecture de vidéos.
+            </video>
+            
+            <!-- Iframe pour les streams en direct -->
+            <iframe id="liveStreamPlayer" class="w-100" style="display: none; height: 450px; border: none;"
+                    allow="autoplay; fullscreen" 
+                    allowfullscreen
+                    sandbox="allow-same-origin allow-scripts allow-popups allow-forms">
+            </iframe>
+            
+            <!-- Contrôles personnalisés pour les vidéos uploadées -->
+            <div class="video-controls" id="customControls">
+              <div class="progress-container" id="progressContainer">
+                <div class="progress-bar" id="progressBar"></div>
+              </div>
+              
+              <div class="controls-row">
+                <div class="left-controls">
+                  <button id="playPauseBtn" class="control-btn">
+                    <i class="bi bi-play-fill" id="playPauseIcon"></i>
+                  </button>
+                  <button id="muteBtn" class="control-btn">
+                    <i class="bi bi-volume-up-fill" id="volumeIcon"></i>
+                  </button>
+                  <div class="volume-control" id="volumeControl">
+                    <input type="range" min="0" max="1" step="0.01" value="1" class="volume-slider" id="volumeSlider">
+                  </div>
+                  <span class="time-display" id="timeDisplay">00:00 / 00:00</span>
+                </div>
+                
+                <div class="right-controls">
+                  <button id="fullscreenBtn" class="control-btn">
+                    <i class="bi bi-fullscreen"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+            
+            <!-- Section de configuration du live (visible uniquement pour les streams) -->
+            <div class="stream-key-box" id="streamKeyBox">
+              <h5><i class="bi bi-key me-2"></i>Configuration Streamlabs</h5>
+              <div class="input-group mt-2">
+                <input type="text" class="form-control font-monospace" id="streamKey" readonly>
+                <button class="btn btn-outline-secondary" type="button" id="copyBtn">
+                  <i class="bi bi-copy"></i>
+                </button>
+              </div>
+              <div class="mt-3">
+                <p class="mb-1"><strong>Paramètres Streamlabs :</strong></p>
+                <ul class="small text-muted">
+                  <li>Serveur: <code>rtmp://185.213.27.226/live</code></li>
+                  <li>Clé: Votre clé ci-dessus</li>
+                  <li>Résolution recommandée: 240p</li>
+                </ul>
+              </div>
+            </div>
+            
+            <!-- Contrôles pour le live -->
+            <div class="stream-controls" id="streamControls">
+              <div class="d-grid gap-2 d-md-flex justify-content-md-center">
+                <button class="btn btn-danger px-4" id="stopStreamBtn">
+                  <i class="bi bi-stop-fill me-2"></i>Arrêter le live
+                </button>
+              </div>
+            </div>
+            
+            <div class="d-flex justify-content-center align-items-center" id="loadingSpinner">
+              <div class="spinner-border text-primary loading-spinner" role="status">
+                <span class="visually-hidden">Chargement...</span>
+              </div>
+            </div>
+          </div>
+          
+          <div class="card-body d-flex justify-content-between align-items-center flex-wrap" id="videoInfo">
+            <!-- Les informations de la vidéo seront chargées dynamiquement -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Colonne des commentaires -->
+      <div class="col-12 col-md-4">
+        <div class="card shadow">
+          <div class="card shadow custom-height">
+            <div class="card-header bg-primary text-white">
+              <h5 class="mb-0">Commentaires</h5>
+            </div>
+            <div class="card-body overflow-auto" style="max-height: 500px" id="commentList">
+              <!-- Les commentaires apparaîtront ici dynamiquement -->
+            </div>
+            <div class="card-footer bg-white">
+              <form id="commentForm">
+                <div class="d-flex align-items-start mb-2">
+                  <div class="flex-grow-1">
+                    <textarea id="commentText" class="form-control" rows="2" placeholder="Écrire un commentaire..." required></textarea>
+                  </div>
+                </div>
+                <div class="text-end">
+                  <button type="submit" class="btn btn-primary">Soumettre</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="row row-cols-1 row-cols-md-3 g-4 mt-3" id="relatedVideos">
+      <!-- Les vidéos similaires seront chargées dynamiquement -->
+    </div>
+  </div>
+
+  <!-- Bootstrap JS -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      // Récupérer l'ID de la vidéo depuis l'URL
+      const urlParams = new URLSearchParams(window.location.search);
+      const videoId = urlParams.get('id');
+      
+      // Variables globales
+      let currentStreamId = null;
+      let isLiveStream = false;
+
+      // Afficher le spinner de chargement
+      document.querySelector('.loading-spinner').style.display = 'block';
+
+      // Récupérer les éléments du lecteur vidéo
+      const videoPlayer = document.getElementById('videoPlayer');
+      const liveStreamPlayer = document.getElementById('liveStreamPlayer');
+      const playPauseBtn = document.getElementById('playPauseBtn');
+      const playPauseIcon = document.getElementById('playPauseIcon');
+      const muteBtn = document.getElementById('muteBtn');
+      const volumeIcon = document.getElementById('volumeIcon');
+      const volumeSlider = document.getElementById('volumeSlider');
+      const volumeControl = document.getElementById('volumeControl');
+      const progressBar = document.getElementById('progressBar');
+      const progressContainer = document.getElementById('progressContainer');
+      const timeDisplay = document.getElementById('timeDisplay');
+      const fullscreenBtn = document.getElementById('fullscreenBtn');
+      const customControls = document.getElementById('customControls');
+      const streamKeyBox = document.getElementById('streamKeyBox');
+      const streamControls = document.getElementById('streamControls');
+      const streamKeyInput = document.getElementById('streamKey');
+      const copyBtn = document.getElementById('copyBtn');
+      const stopStreamBtn = document.getElementById('stopStreamBtn');
+
+      // Vérifier si c'est un stream en direct (idVideo == null)
+      if (!videoId) {
+        // Mode création de live
+        isLiveStream = true;
+        setupLiveStreamCreation();
+      } else {
+        // Mode lecture de vidéo ou live existant
+        loadVideoOrStream(videoId);
+      }
+
+      // Fonction pour configurer l'interface de création de live
+      function setupLiveStreamCreation() {
+        document.querySelector('.loading-spinner').style.display = 'none';
+        
+        // Afficher le formulaire de création de live
+        const videoInfo = document.getElementById('videoInfo');
+        videoInfo.innerHTML = `
+          <div class="w-100">
+            <h4 class="mb-4">Démarrer un nouveau live</h4>
+            <form id="startStreamForm">
+              <div class="mb-3">
+                <label for="streamTitle" class="form-label">Titre du live <span class="text-danger">*</span></label>
+                <input type="text" class="form-control" id="streamTitle" required>
+              </div>
+              
+              <div class="mb-3">
+                <label for="streamDescription" class="form-label">Description</label>
+                <textarea class="form-control" id="streamDescription" rows="2" required></textarea>
+              </div>
+              
+              <div class="row mb-4">
+                <div class="col-md-6 mb-3 mb-md-0">
+                  <label for="streamCategory" class="form-label">Catégorie <span class="text-danger">*</span></label>
+                  <select class="form-select" id="streamCategory" required>
+                    <option value="" disabled selected>Choisir...</option>
+                    <option value="EDUCATION">Éducation</option>
+                    <option value="ENTERTAINMENT">Divertissement</option>
+                    <option value="TECHNOLOGY">Technologie</option>
+                  </select>
+                </div>
+                <div class="col-md-6">
+                  <label for="streamAccess" class="form-label">acces <span class="text-danger">*</span></label>
+                  <select class="form-select" id="streamAccess" required>
+                    <option value="PUBLIC">Public</option>
+                    <option value="PRIVATE">Privé</option>
+                  </select>
+                </div>
+              </div>
+              
+              <div class="d-grid gap-2">
+                <button type="submit" class="btn btn-primary btn-lg" id="startStreamBtn">
+                  <i class="bi bi-broadcast me-2"></i>Démarrer le live
+                </button>
+              </div>
+            </form>
+          </div>
+        `;
+
+        // Gérer la soumission du formulaire
+        document.getElementById('startStreamForm').addEventListener('submit', async function(e) {
+          e.preventDefault();
+          const startBtn = document.getElementById('startStreamBtn');
+          
+          try {
+            startBtn.disabled = true;
+            startBtn.innerHTML = `<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Démarrage...`;
+            
+            const streamData = {
+              titre: document.getElementById('streamTitle').value,
+              description: document.getElementById('streamDescription').value,
+              categorie: document.getElementById('streamCategory').value,
+              acces: document.getElementById('streamAccess').value
+            };
+            
+            // Appel API pour démarrer le stream
+            const response = await fetch('http://31.207.34.81:8082/api/video/start-stream/nimporte', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(streamData)
+            });
+            
+            if (!response.ok) throw new Error(`Erreur HTTP: ${response.status}`);
+            
+            const { idStream } = await response.json();
+            currentStreamId = idStream;
+            
+            // Afficher le lecteur de live
+            setupLiveStreamPlayer(idStream, streamData.titre);
+            
+          } catch (error) {
+            console.error('Erreur:', error);
+            alert(`Échec du démarrage: ${error.message}`);
+            startBtn.disabled = false;
+            startBtn.innerHTML = `<i class="bi bi-broadcast me-2"></i>Démarrer le live`;
+          }
+        });
+      }
+
+      // Fonction pour configurer le lecteur de live
+      function setupLiveStreamPlayer(streamId, title) {
+        isLiveStream = true;
+        
+        // Masquer le formulaire de création
+        document.getElementById('startStreamForm').style.display = 'none';
+        
+        // Afficher le lecteur de live
+        liveStreamPlayer.style.display = 'block';
+        liveStreamPlayer.src = `http://31.207.34.81:8081/watch/${streamId}`;
+        
+        // Afficher les informations du stream
+        const videoInfo = document.getElementById('videoInfo');
+        videoInfo.innerHTML = `
+          <div class="d-flex align-items-center">
+            <img
+              src="https://via.placeholder.com/50"
+              alt="Miniature"
+              class="me-3 custom-img"
+            />
+            <div>
+              <h5 class="card-title mb-1">${title}</h5>
+              <p class="text-muted mb-1">Live en cours</p>
+              <span class="live-badge">EN DIRECT</span>
+            </div>
+          </div>
+        `;
+        
+        // Afficher la clé de stream et les contrôles
+        streamKeyBox.style.display = 'block';
+        streamControls.style.display = 'block';
+        streamKeyInput.value = streamId;
+        
+        // Masquer les contrôles vidéo normaux
+        customControls.style.display = 'none';
+        
+        // Gérer le bouton d'arrêt
+        stopStreamBtn.addEventListener('click', stopLiveStream);
+        
+        // Gérer le bouton de copie
+        copyBtn.addEventListener('click', function() {
+          streamKeyInput.select();
+          document.execCommand('copy');
+          alert('Clé de stream copiée !');
+        });
+      }
+
+      // Fonction pour arrêter un live
+      async function stopLiveStream() {
+        if (!currentStreamId || !confirm('Voulez-vous vraiment arrêter ce live ?')) return;
+        
+        try {
+          stopStreamBtn.disabled = true;
+          stopStreamBtn.innerHTML = `<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Arrêt en cours...`;
+          
+          // Appel API pour arrêter le stream
+          const response = await fetch(`http://31.207.34.81:8082/api/video/stop-stream/${currentStreamId}`, {
+            method: 'GET'
+          });
+          
+          if (!response.ok) throw new Error(`Erreur HTTP: ${response.status}`);
+          
+          // Réinitialiser l'interface
+          alert('Live arrêté avec succès');
+          window.location.reload();
+          
+        } catch (error) {
+          console.error('Erreur:', error);
+          alert(`Erreur lors de l'arrêt: ${error.message}`);
+          stopStreamBtn.disabled = false;
+          stopStreamBtn.innerHTML = `<i class="bi bi-stop-fill me-2"></i>Arrêter le live`;
+        }
+      }
+
+      // Fonction pour charger une vidéo ou un stream existant
+      function loadVideoOrStream(videoId) {
+        // D'abord vérifier si c'est un stream en direct
+        checkIfLiveStream(videoId)
+          .then(isLive => {
+            if (isLive) {
+              // C'est un stream en direct
+              isLiveStream = true;
+              setupLiveStreamPlayer(videoId, "Live en cours");
+              
+              // Charger les métadonnées
+              loadVideoMetadata(videoId, true);
+            } else {
+              // C'est une vidéo normale
+              isLiveStream = false;
+              videoPlayer.style.display = 'block';
+              customControls.style.display = 'flex';
+              
+              // Charger la vidéo
+              videoPlayer.src = `http://31.207.34.81:8082/api/video/${videoId}`;
+              
+              // Quand la vidéo est chargée, cacher le spinner
+              videoPlayer.onloadeddata = function() {
+                document.querySelector('.loading-spinner').style.display = 'none';
+                updateTimeDisplay();
+              };
+              
+              // Charger les métadonnées
+              loadVideoMetadata(videoId, false);
+            }
+          })
+          .catch(error => {
+            console.error('Erreur:', error);
+            document.querySelector('.loading-spinner').style.display = 'none';
+            document.getElementById('videoInfo').innerHTML = `
+              <div class="alert alert-danger w-100">
+                Erreur lors du chargement de la vidéo
+              </div>
+            `;
+          });
+      }
+
+      // Fonction pour vérifier si un ID correspond à un stream en direct
+      async function checkIfLiveStream(id) {
+        try {
+          // Pour simplifier, on suppose que les streams ont un format d'ID différent
+          // ou on pourrait faire une requête à l'API pour vérifier
+          // Dans votre cas, les streams semblent avoir un format UUID avec suffixe
+          return id.length > 36; // Votre exemple d'ID stream: "9ac9cdc0-c5e5-4c9b-b9c3-250897b495ea2b4ac069-e1e3-41ea-a422-c4"
+        } catch (error) {
+          console.error('Erreur lors de la vérification du stream:', error);
+          return false;
+        }
+      }
+
+      // Fonction pour charger les métadonnées
+      function loadVideoMetadata(videoId, isLive) {
+        fetch(`http://31.207.34.81:8082/api/video/metaData/${videoId}`)
+          .then(response => response.json())
+          .then(data => {
+            const videoInfo = document.getElementById('videoInfo');
+            
+            if (isLive) {
+              videoInfo.innerHTML = `
+                <div class="d-flex align-items-center">
+                  <img
+                    src="http://31.207.34.81:8082/api/video/image/${videoId}"
+                    alt="Miniature"
+                    class="me-3 custom-img"
+                    onerror="this.src='https://i.pravatar.cc/40?img=21'"
+                  />
+                  <div>
+                    <h5 class="card-title mb-1">${data.titre || 'Live en cours'}</h5>
+                    <p class="text-muted mb-1">${data.idAuteur || 'Streamer'}</p>
+                    <span class="live-badge">EN DIRECT</span>
+                    <p class="video-description mb-0">${data.description || 'Aucune description'}</p>
+                  </div>
+                </div>
+              `;
+            } else {
+              videoInfo.innerHTML = `
+                <div class="d-flex align-items-center">
+                  <img
+                    src="http://31.207.34.81:8082/api/video/image/${videoId}"
+                    alt="Miniature"
+                    class="me-3 custom-img"
+                    onerror="this.src='https://i.pravatar.cc/40?img=21'"
+                  />
+                  <div>
+                    <h5 class="card-title mb-1">${data.titre || 'Titre non disponible'}</h5>
+                    <p class="text-muted mb-1">${data.idAuteur || 'Auteur inconnu'}</p>
+                    <p class="video-description mb-0">${data.description || 'Aucune description'}</p>
+                  </div>
+                </div>
+
+                <button class="btn btn-danger btn-sm">
+                  <i class="bi bi-bell-fill"></i> S'abonner
+                </button>
+                <button class="btn btn-outline-primary btn-sm">
+                  j'aime
+                  <i class="bi bi-hand-thumbs-up"></i>
+                </button>
+                <button class="btn btn-outline-secondary btn-sm">
+                  j'aime pas
+                  <i class="bi bi-hand-thumbs-down"></i>
+                </button>
+                <button class="btn btn-outline-success btn-sm">
+                  partager
+                  <i class="bi bi-share"></i>
+                </button>
+              `;
+            }
+          })
+          .catch(error => {
+            console.error('Erreur lors du chargement des métadonnées:', error);
+            document.getElementById('videoInfo').innerHTML = `
+              <div class="alert alert-danger">
+                Erreur lors du chargement des informations
+              </div>
+            `;
+          });
+      }
+
+      // Charger les vidéos similaires
+      fetch('http://31.207.34.81:8082/api/video/metaData/all')
+        .then(response => response.json())
+        .then(videos => {
+          const relatedVideos = document.getElementById('relatedVideos');
+          const currentId = videoId || currentStreamId;
+          const filteredVideos = videos.filter(video => video.idVideo !== currentId);
+          const videosToShow = filteredVideos.slice(0, 3);
+          
+          if (videosToShow.length === 0) {
+            relatedVideos.innerHTML = '<p>Aucune autre vidéo disponible</p>';
+            return;
+          }
+          
+          let html = '';
+          videosToShow.forEach(video => {
+            const isLive = video.idVideo && video.idVideo.length > 36; // Même vérification simpliste
+            const badge = isLive ? '<span class="live-badge">LIVE</span>' : '';
+            
+            html += `
+              <div class="col">
+                <div class="card video-card shadow-sm">
+                  <a href="video.html?id=${video.idVideo}">
+                    <div class="ratio ratio-16x9 position-relative">
+                      <img
+                        src="http://31.207.34.81:8082/api/video/image/${video.idVideo}"
+                        alt="Miniature"
+                        class="img-fluid"
+                        onerror="this.src='./assets/ezgif-frame-001.jpg'"
+                      />
+                      ${badge}
+                    </div>
+                  </a>
+                  <div class="card-body d-flex">
+                    <img
+                      src="http://31.207.34.81:8082/api/video/image/${video.idVideo}"
+                      alt="Avatar"
+                      class="channel-avatar me-3 custom-img"
+                      onerror="this.src='https://i.pravatar.cc/40?img=21'"
+                    />
+                    <div>
+                      <h5 class="card-title mb-1">${video.titre || 'Titre non disponible'}</h5>
+                      <p class="text-muted mb-1">${video.idAuteur || 'Auteur inconnu'}</p>
+                      <p class="video-description">${video.description ? video.description.substring(0, 50) + '...' : 'Aucune description'}</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            `;
+          });
+          
+          relatedVideos.innerHTML = html;
+        })
+        .catch(error => {
+          console.error('Erreur lors du chargement des vidéos similaires:', error);
+          document.getElementById('relatedVideos').innerHTML = `
+            <div class="alert alert-danger">
+              Erreur lors du chargement des vidéos similaires
+            </div>
+          `;
+        });
+
+      // Gestion des commentaires
+      const form = document.getElementById('commentForm');
+      const commentList = document.getElementById('commentList');
+
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        const commentText = document.getElementById('commentText').value.trim();
+
+        if (commentText) {
+          const commentHTML = `
+            <div class="d-flex mb-3">
+              <img src="https://i.pravatar.cc/40" class="rounded-circle me-2 h-2" style="width: 32px; height: 32px;" alt="Avatar">
+              <div class="bg-light p-2 rounded">
+                <p class="mb-1 fw-bold">Utilisateur</p>
+                <p class="mb-0">${commentText}</p>
+              </div>
+            </div>
+          `;
+
+          commentList.insertAdjacentHTML('afterbegin', commentHTML);
+          form.reset();
+        }
+      });
+
+      // Contrôles vidéo (uniquement pour les vidéos uploadées)
+      // Gestion de la lecture/pause
+      playPauseBtn.addEventListener('click', togglePlayPause);
+      videoPlayer.addEventListener('click', togglePlayPause);
+      
+      function togglePlayPause() {
+        if (videoPlayer.paused) {
+          videoPlayer.play();
+          playPauseIcon.className = 'bi bi-pause-fill';
+        } else {
+          videoPlayer.pause();
+          playPauseIcon.className = 'bi bi-play-fill';
+        }
+      }
+
+      // Mise à jour de l'icône play/pause
+      videoPlayer.addEventListener('play', () => {
+        playPauseIcon.className = 'bi bi-pause-fill';
+      });
+      
+      videoPlayer.addEventListener('pause', () => {
+        playPauseIcon.className = 'bi bi-play-fill';
+      });
+
+      // Gestion du volume
+      volumeSlider.addEventListener('input', () => {
+        videoPlayer.volume = volumeSlider.value;
+        if (videoPlayer.volume > 0.5) {
+          volumeIcon.className = 'bi bi-volume-up-fill';
+        } else if (videoPlayer.volume > 0) {
+          volumeIcon.className = 'bi bi-volume-down-fill';
+        } else {
+          volumeIcon.className = 'bi bi-volume-mute-fill';
+        }
+      });
+
+      // Bouton mute/unmute
+      muteBtn.addEventListener('click', () => {
+        if (videoPlayer.volume > 0) {
+          videoPlayer.volume = 0;
+          volumeIcon.className = 'bi bi-volume-mute-fill';
+          volumeSlider.value = 0;
+        } else {
+          videoPlayer.volume = 1;
+          volumeIcon.className = 'bi bi-volume-up-fill';
+          volumeSlider.value = 1;
+        }
+      });
+
+      // Barre de progression
+      videoPlayer.addEventListener('timeupdate', updateProgressBar);
+      
+      function updateProgressBar() {
+        const progress = (videoPlayer.currentTime / videoPlayer.duration) * 100;
+        progressBar.style.width = `${progress}%`;
+        updateTimeDisplay();
+      }
+      
+      function updateTimeDisplay() {
+        const currentTime = formatTime(videoPlayer.currentTime);
+        const duration = formatTime(videoPlayer.duration);
+        timeDisplay.textContent = `${currentTime} / ${duration}`;
+      }
+      
+      function formatTime(seconds) {
+        const minutes = Math.floor(seconds / 60);
+        const secs = Math.floor(seconds % 60);
+        return `${minutes.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+      }
+
+      // Cliquer sur la barre de progression pour avancer
+      progressContainer.addEventListener('click', (e) => {
+        const rect = progressContainer.getBoundingClientRect();
+        const pos = (e.clientX - rect.left) / rect.width;
+        videoPlayer.currentTime = pos * videoPlayer.duration;
+      });
+
+      // Plein écran
+      fullscreenBtn.addEventListener('click', toggleFullscreen);
+      
+      function toggleFullscreen() {
+        const element = isLiveStream ? liveStreamPlayer : videoPlayer;
+        
+        if (!document.fullscreenElement) {
+          element.requestFullscreen().catch(err => {
+            console.error(`Erreur plein écran: ${err.message}`);
+          });
+        } else {
+          document.exitFullscreen();
+        }
+      }
+
+      // Afficher les contrôles au survol
+      const videoContainer = document.querySelector('.video-container');
+      videoContainer.addEventListener('mouseenter', () => {
+        if (!isLiveStream) {
+          customControls.style.opacity = '1';
+        }
+      });
+      
+      videoContainer.addEventListener('mouseleave', () => {
+        if (!isLiveStream && !videoPlayer.paused) {
+          customControls.style.opacity = '0';
+        }
+      });
+    });
+  </script>
+</body>
+</html>
